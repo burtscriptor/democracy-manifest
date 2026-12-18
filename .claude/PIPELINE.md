@@ -6,7 +6,7 @@ validated pull request. In Claude Code, say **"build CBR-8"** (any issue id).
 ```
 build-story (orchestrator)
   1. plan-story       Linear story  -> docs/plans/<ID>.md (plan + AC checklist)
-  2. implement-plan   plan          -> branch + draft PR
+  2. implement-plan   plan          -> branch + draft PR, TDD per AC: red -> green -> refactor
   3. reviewer agent   PR diff       -> APPROVE / REQUEST_CHANGES      } run in parallel,
   4. validator agent  PR + story    -> PASS / FAIL per criterion      } fresh context
   fail? -> back to 2 with the findings, at most 2 fix rounds, then ask the user
@@ -21,6 +21,11 @@ build-story (orchestrator)
 | `skills/validate-story/` | Validation steps and report format |
 | `agents/reviewer.md` | Subagent that runs the review with read-only intent |
 | `agents/validator.md` | Subagent that runs validation, with Linear read access |
+
+Development is test-driven. The planner turns each acceptance criterion into
+a test list; the coder commits the failing tests before the code that makes
+them pass; the reviewer checks the commit order and the validator confirms
+each test really failed at its red commit.
 
 Needs the Linear connector, GitHub access, and stories with clear acceptance
 criteria. The PR is left for a person to merge.

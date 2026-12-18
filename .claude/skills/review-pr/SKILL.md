@@ -38,6 +38,14 @@ on its own merits.
 - Readability, naming, and consistency with the codebase's patterns.
 - Duplication that should reuse existing code.
 - Tests: do they test behaviour, would they fail if the code were wrong?
+
+**Test-first discipline** (this repo works TDD)
+- Read `git log --oneline origin/<base>..HEAD`. For each AC there should be a
+  `test(...) (red)` commit before the `feat(...)` commit that makes it pass.
+- Production code with no test that drives it, or tests added only after
+  the code, is a **major** finding.
+- Tests that were weakened between the red and green commits (assertions
+  loosened, cases removed, skips added) are a **blocker**.
 - Accessibility for UI changes: labels, keyboard use, contrast.
 
 ## 3. Report

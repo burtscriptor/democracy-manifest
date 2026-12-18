@@ -60,13 +60,19 @@ Two or three sentences on what changes for the user.
 
 ## Approach
 How it will be built, and why this way. Note any alternative you rejected.
+List the build order as the AC order the coder will go through red-green.
 
 ## Files to touch
 - `path/to/file` — what changes
 
-## Tests
-For each AC, the test that will prove it (unit, integration or e2e), and the
-command that runs the tests.
+## Test list (written first)
+The development is test-driven: these tests are written and seen to fail
+before any code. For each AC, list the test cases, each as one line:
+given / when / then, and its level (unit, integration or e2e). Cover the
+happy path, the error cases and the edges the AC implies.
+- AC1
+  - unit: given <state>, when <action>, then <result>
+- Test command: `<command>`
 
 ## Out of scope
 What this story does not do.
@@ -76,7 +82,9 @@ Only if any. Each one says which AC it affects.
 ```
 
 Keep it short: a reviewer should read it in two minutes. Do not write code
-in the plan beyond a signature or two.
+in the plan beyond a signature or two. Every AC must have at least one test
+case; if you cannot say how an AC would be tested, it is not testable yet:
+put it under **Open questions**.
 
 ## 5. Report
 

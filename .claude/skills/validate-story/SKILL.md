@@ -23,6 +23,9 @@ this code. Your question is only: **does this PR do what the story asks?**
 3. For each criterion:
    - Find the test that covers it. Read it: would it fail if the behaviour
      were missing? A test that cannot fail does not count.
+   - Prove it went red: check out the criterion's `(red)` commit, run just
+     that test, and confirm it failed then. A test that passed at its red
+     commit did not drive the code, so the criterion is `unclear`.
    - Where it can be done, exercise the behaviour directly: run the app, call
      the function, or drive the UI in a browser, and record what you saw.
    - Decide `met`, `not met` or `unclear`, with evidence.
@@ -42,7 +45,7 @@ Verdict: PASS | FAIL
 ### Acceptance criteria
 | AC | Criterion | Result | Evidence |
 |----|-----------|--------|----------|
-| AC1 | ... | met | `test/foo.test.ts` "rejects bad postcode"; ran it by hand: error shown |
+| AC1 | ... | met | `test/foo.test.ts` "rejects bad postcode": red at abc123, green at def456; ran it by hand: error shown |
 | AC2 | ... | not met | The empty state is not handled: ... |
 
 ### Plan vs story

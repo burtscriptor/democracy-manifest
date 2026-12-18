@@ -17,8 +17,10 @@ for it and stop.
    `docs/plans/<ISSUE-ID>.md` with the plan and the acceptance-criteria
    checklist. If the planner reports the story is not ready (no usable
    acceptance criteria, open questions), stop and show the user its questions.
-2. **Code.** Follow `.claude/skills/implement-plan/SKILL.md`. Output: a branch
-   and an open pull request whose body links the story and the plan.
+2. **Code, test-first.** Follow `.claude/skills/implement-plan/SKILL.md`.
+   The coder writes each criterion's tests first, sees them fail, commits
+   them, then writes the code that makes them pass. Output: a branch and an
+   open pull request whose body links the story and the plan.
 3. **Review.** Launch the `reviewer` subagent (`.claude/agents/reviewer.md`)
    with the PR number and the plan path. Do not pass it your own reasoning
    about the code; it must judge the diff with fresh eyes.
@@ -67,6 +69,8 @@ When both pass:
 
 - Run only when the user asks. There is no automatic trigger.
 - One story per run. One branch and one PR per story.
+- Development is test-driven: no production code without a failing test
+  that asked for it. The reviewer and validator both check this.
 - Never weaken, skip or delete a test to get a pass.
 - If a stage fails for an infrastructure reason (Linear or GitHub
   unreachable, tests cannot run), stop and report; that does not count as a
