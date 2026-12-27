@@ -13,3 +13,11 @@ export function StepHeading({ children }: { children: ReactNode }) {
     </h1>
   )
 }
+
+/**
+ * Call from a button that is about to disappear. Moves to the heading above it,
+ * because browsers otherwise drop focus back to the top of the page.
+ */
+export function focusHeadingAbove(button: Element): void {
+  button.closest('article, section')?.querySelector<HTMLElement>('h1, h2')?.focus()
+}

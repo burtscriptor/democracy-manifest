@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Member } from '../shared/types.ts'
 import { ApiError, requestDraft } from './api.ts'
 import { composeDraft, titled, type Concern, type Draft } from './message.ts'
-import { StepHeading } from './StepHeading.tsx'
+import { focusHeadingAbove, StepHeading } from './StepHeading.tsx'
 
 export interface ReviewStepProps {
   recipients: Member[]
@@ -66,7 +66,7 @@ export function ReviewStep({ recipients, concern, drafts, onDraft, onNext, onBac
       </p>
       {recipients.map((member) => (
         <article key={member.phid}>
-          <h2>{titled(member)}</h2>
+          <h2 tabIndex={-1}>{titled(member)}</h2>
           <DraftEditor
             member={member}
             draft={drafts[member.phid]}
@@ -105,6 +105,12 @@ function DraftEditor({ member, draft, failure, onChange, onRetry, onOwnWords }: 
   if (draft) {
     return (
       <>
+        {draft.oldSignOff && (
+          <p>
+            <strong>Check the sign-off.</strong> You changed your name or address, but this message ends in your own words, so we left it
+            alone.
+          </p>
+        )}
         <label htmlFor={`subject-${member.phid}`}>Subject</label>
         <input
           id={`subject-${member.phid}`}
@@ -131,7 +137,22 @@ function DraftEditor({ member, draft, failure, onChange, onRetry, onOwnWords }: 
           {failure !== 0 && failure !== 429 && "Drafting isn't working right now. "}
           Your words are safe.
         </p>
-        <button onClick={onRetry}>Try again</button> <button onClick={onOwnWords}>Use my own words</button>
+        <button
+          onClick={(event) => {
+            focusHeadingAbove(event.currentTarget)
+            onRetry()
+          }}
+        >
+          Try again
+        </button>{' '}
+        <button
+          onClick={(event) => {
+            focusHeadingAbove(event.currentTarget)
+            onOwnWords()
+          }}
+        >
+          Use my own words
+        </button>
       </div>
     )
   }

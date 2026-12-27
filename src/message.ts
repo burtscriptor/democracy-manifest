@@ -12,6 +12,8 @@ export interface Draft {
   subject: string
   /** The whole message, from greeting to sign-off. */
   text: string
+  /** True when the name or address changed but the person's own sign-off couldn't be updated to match. */
+  oldSignOff?: boolean
 }
 
 export const titled = ({ chamber, name }: Pick<Member, 'chamber' | 'name'>) => (chamber === 'senate' ? `Senator ${name}` : `${name} MP`)
@@ -29,10 +31,18 @@ export function composeDraft(
 
 const signOff = ({ name, address }: Concern) => ['Yours sincerely,', name, address].filter(Boolean).join('\n')
 
-/** Swaps in a changed name or address. A sign-off the person has rewritten is left as they wrote it. */
+/**
+ * Swaps in a changed name or address, keeping anything written after the sign-off.
+ * If the person has rewritten the sign-off, the draft is marked instead, because it
+ * may still hold an address they've just taken out.
+ */
 export function resign(draft: Draft, before: Concern, after: Concern): Draft {
-  const old = signOff(before)
-  return draft.text.endsWith(old) ? { ...draft, text: draft.text.slice(0, -old.length) + signOff(after) } : draft
+  const [old, current] = [signOff(before), signOff(after)]
+  if (old === current) return draft
+  const start = draft.text.lastIndexOf(old)
+  const rest = draft.text.slice(start + old.length)
+  if (start === -1 || !/^\s*(\n|$)/.test(rest)) return { ...draft, oldSignOff: true }
+  return { subject: draft.subject, text: draft.text.slice(0, start) + current + rest }
 }
 
 /** Spaces must be %20 and line breaks CRLF: many mail apps show a literal + or lose bare line feeds. */

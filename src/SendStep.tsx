@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Member } from '../shared/types.ts'
 import { mailtoLink, titled, type Draft } from './message.ts'
-import { StepHeading } from './StepHeading.tsx'
+import { focusHeadingAbove, StepHeading } from './StepHeading.tsx'
 
 export interface SendStepProps {
   messages: { member: Member; draft: Draft }[]
@@ -24,7 +24,9 @@ export function SendStep({ messages, sent, onSent, onBack, onRestart }: SendStep
       </p>
       {messages.map(({ member, draft }) => (
         <article key={member.phid} aria-labelledby={`send-${member.phid}`}>
-          <h2 id={`send-${member.phid}`}>{titled(member)}</h2>
+          <h2 id={`send-${member.phid}`} tabIndex={-1}>
+            {titled(member)}
+          </h2>
           {member.route.kind === 'email' ? (
             <EmailRoute email={member.route.email} formUrl={member.route.formUrl} draft={draft} />
           ) : (
@@ -33,7 +35,14 @@ export function SendStep({ messages, sent, onSent, onBack, onRestart }: SendStep
           {sent.includes(member.phid) ? (
             <p className="tag">Sent ✓</p>
           ) : (
-            <button onClick={() => onSent(member.phid)}>I've sent it</button>
+            <button
+              onClick={(event) => {
+                focusHeadingAbove(event.currentTarget)
+                onSent(member.phid)
+              }}
+            >
+              I've sent it
+            </button>
           )}
         </article>
       ))}

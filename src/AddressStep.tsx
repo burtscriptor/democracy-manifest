@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AddressSuggestion, Division, Representatives } from '../shared/types.ts'
 import { STATE_NAMES, STATES } from '../shared/types.ts'
 import { isMailOnly, tidyAddress } from './address.ts'
 import { ApiError, fetchDivisions, fetchRepresentatives, locateAddress, searchAddresses } from './api.ts'
-import { StepHeading } from './StepHeading.tsx'
+import { focusHeadingAbove, StepHeading } from './StepHeading.tsx'
 
 export interface AddressStepProps {
   /** `address` is empty when the person picked an electorate without giving one. */
@@ -22,29 +22,48 @@ export function AddressStep({ onFound }: AddressStepProps) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ status: number; retry: () => void } | null>(null)
 
-  /** Runs a request, showing progress, and offers to run it again if it fails. */
-  async function attempt(action: () => Promise<void>) {
+  /** Goes up whenever earlier requests stop mattering, so their answers can be ignored. */
+  const latest = useRef(0)
+
+  /**
+   * Runs a request, showing progress, and offers to run it again if it fails.
+   * The request returns what to do next, which is skipped if the person has moved on.
+   */
+  async function attempt(request: () => Promise<() => void>) {
+    const mine = ++latest.current
     setBusy(true)
     setFailure(null)
     try {
-      await action()
+      const next = await request()
+      if (mine === latest.current) next()
     } catch (error) {
-      setFailure({ status: statusOf(error), retry: () => void attempt(action) })
+      if (mine === latest.current) setFailure({ status: statusOf(error), retry: () => void attempt(request) })
     } finally {
-      setBusy(false)
+      if (mine === latest.current) setBusy(false)
     }
   }
 
-  const show = (division: Division, address: string) =>
-    attempt(async () => onFound(await fetchRepresentatives(division.name), address))
+  function changeView(next: View) {
+    latest.current++
+    setBusy(false)
+    setFailure(null)
+    setView(next)
+  }
+
+  const find = async (division: Division, address: string) => {
+    const found = await fetchRepresentatives(division.name)
+    return () => onFound(found, address)
+  }
+
+  const show = (division: Division, address: string) => attempt(() => find(division, address))
 
   const choose = (suggestion: AddressSuggestion) =>
     attempt(async () => {
       const { match } = await locateAddress(suggestion.id)
       const address = tidyAddress(suggestion.label)
-      if (match.kind === 'matched') onFound(await fetchRepresentatives(match.division.name), address)
-      else if (match.kind === 'near-boundary') setView({ kind: 'choose', divisions: match.divisions, address })
-      else setView({ kind: 'pick', address })
+      if (match.kind === 'matched') return find(match.division, address)
+      if (match.kind === 'near-boundary') return () => changeView({ kind: 'choose', divisions: match.divisions, address })
+      return () => changeView({ kind: 'pick', address })
     })
 
   const progress = (
@@ -73,7 +92,7 @@ export function AddressStep({ onFound }: AddressStepProps) {
           ))}
         </div>
         {progress}
-        <button className="quiet" onClick={() => setView({ kind: 'search' })}>
+        <button className="quiet" onClick={() => changeView({ kind: 'search' })}>
           Try a different address
         </button>
       </section>
@@ -87,7 +106,7 @@ export function AddressStep({ onFound }: AddressStepProps) {
         {view.address && <p>We couldn't place that address exactly, so we won't guess. Choose your electorate instead.</p>}
         <ElectoratePicker busy={busy} onPick={(division) => show(division, view.address)} />
         {progress}
-        <button className="quiet" onClick={() => setView({ kind: 'search' })}>
+        <button className="quiet" onClick={() => changeView({ kind: 'search' })}>
           Search by address instead
         </button>
       </section>
@@ -100,7 +119,7 @@ export function AddressStep({ onFound }: AddressStepProps) {
       <p>We use your home address to find who represents you. It isn't stored.</p>
       <AddressSearch busy={busy} onChoose={choose} />
       {progress}
-      <button className="quiet" onClick={() => setView({ kind: 'pick', address: '' })}>
+      <button className="quiet" onClick={() => changeView({ kind: 'pick', address: '' })}>
         Pick my electorate from a list instead
       </button>
     </section>
@@ -242,7 +261,13 @@ function Failure({ status, retry }: { status: number; retry: () => void }) {
   return (
     <div role="alert" className="notice">
       <p>{explain(status)} What you entered is still here.</p>
-      <button type="button" onClick={retry}>
+      <button
+        type="button"
+        onClick={(event) => {
+          focusHeadingAbove(event.currentTarget)
+          retry()
+        }}
+      >
         Try again
       </button>
     </div>

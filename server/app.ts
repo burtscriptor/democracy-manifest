@@ -200,7 +200,13 @@ function reason(error: unknown): string {
   if (error instanceof ServiceError || error instanceof HttpError) return error.message
   if (error instanceof z.ZodError) return 'unexpected response format'
   if (error instanceof APIError) return `${error.name} ${error.status ?? ''}`.trim()
-  return error instanceof Error ? error.name : 'unknown error'
+  return error instanceof Error ? `${error.name} ${codeOf(error)}`.trim() : 'unknown error'
+}
+
+/** Node's own code for what went wrong, such as ECONNREFUSED, if it's safely one of those. */
+function codeOf(error: Error): string {
+  const code = (error as NodeJS.ErrnoException).code ?? (error.cause as NodeJS.ErrnoException | undefined)?.code
+  return typeof code === 'string' && /^[A-Z][A-Z_]+$/.test(code) ? code : ''
 }
 
 function logFailure(path: string, error: unknown): void {
