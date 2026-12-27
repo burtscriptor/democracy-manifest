@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
-/** Takes focus when a step opens, so keyboard and screen reader users land on it. */
+/**
+ * Takes focus when a step opens, so keyboard and screen reader users land on it.
+ * Views that replace each other inside one step need different `key`s, or React keeps this heading and focus stays put.
+ */
 export function StepHeading({ children }: { children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])

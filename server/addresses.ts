@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { AddressSuggestion, LocatedAddress, Precision } from '../shared/types.ts'
+import { ServiceError } from './service-error.ts'
 
 export interface AddressProvider {
   search(query: string): Promise<AddressSuggestion[]>
@@ -20,14 +21,14 @@ export function addressProviderFromEnv(
   return null
 }
 
-/** Returns null on 404. Error messages leave out the URL, which holds what the person typed. */
+/** Returns null on 404. */
 async function getJson(fetcher: typeof fetch, url: URL, headers: Record<string, string> = {}): Promise<unknown> {
   const response = await fetcher(url, {
     headers: { accept: 'application/json', ...headers },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Address service answered ${response.status}`)
+  if (!response.ok) throw new ServiceError(`Address service answered ${response.status}`)
   return response.json()
 }
 

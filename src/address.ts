@@ -5,7 +5,7 @@ export function tidyAddress(label: string): string {
   return label.toLowerCase().replace(/[\p{L}\d']+/gu, (word) => {
     const upper = word.toUpperCase()
     if ((STATES as readonly string[]).includes(upper) || /^\d+[a-z]$/.test(word)) return upper
-    return word.charAt(0).toUpperCase() + word.slice(1)
+    return word.replace(/^([od]'(?=\p{L}{2}))?\p{L}/u, (start) => start.toUpperCase())
   })
 }
 

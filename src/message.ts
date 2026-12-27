@@ -24,8 +24,15 @@ export function composeDraft(
   body: string,
 ): Draft {
   const greeting = `Dear ${chamber === 'senate' ? `Senator ${surname}` : name},`
-  const signOff = ['Yours sincerely,', concern.name, concern.address].filter(Boolean).join('\n')
-  return { subject, text: `${greeting}\n\n${body}\n\n${signOff}` }
+  return { subject, text: `${greeting}\n\n${body}\n\n${signOff(concern)}` }
+}
+
+const signOff = ({ name, address }: Concern) => ['Yours sincerely,', name, address].filter(Boolean).join('\n')
+
+/** Swaps in a changed name or address. A sign-off the person has rewritten is left as they wrote it. */
+export function resign(draft: Draft, before: Concern, after: Concern): Draft {
+  const old = signOff(before)
+  return draft.text.endsWith(old) ? { ...draft, text: draft.text.slice(0, -old.length) + signOff(after) } : draft
 }
 
 /** Spaces must be %20 and line breaks CRLF: many mail apps show a literal + or lose bare line feeds. */

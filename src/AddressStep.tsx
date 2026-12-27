@@ -56,7 +56,7 @@ export function AddressStep({ onFound }: AddressStepProps) {
 
   if (view.kind === 'choose') {
     return (
-      <section>
+      <section key="choose">
         <StepHeading>Which electorate are you in?</StepHeading>
         <p>
           {view.address} sits near a boundary, so it could be in any of these. If you're not sure,{' '}
@@ -82,7 +82,7 @@ export function AddressStep({ onFound }: AddressStepProps) {
 
   if (view.kind === 'pick') {
     return (
-      <section>
+      <section key="pick">
         <StepHeading>Pick your electorate</StepHeading>
         {view.address && <p>We couldn't place that address exactly, so we won't guess. Choose your electorate instead.</p>}
         <ElectoratePicker busy={busy} onPick={(division) => show(division, view.address)} />

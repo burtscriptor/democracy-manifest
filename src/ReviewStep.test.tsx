@@ -68,11 +68,11 @@ describe('AC4: reviewing the drafts', () => {
   })
 
   it('moves focus to the explanation when a message is blocked', async () => {
-    let answer = (_: unknown) => {}
+    let answer: (reply: unknown) => void
     const { user } = setup(() => new Promise((resolve) => (answer = resolve)))
     await user.tab()
     expect(screen.getByRole('button', { name: /^back$/i })).toHaveFocus()
-    answer({ outcome: 'blocked' })
+    answer!({ outcome: 'blocked' })
     expect(await screen.findByRole('heading', { name: /can.t draft this one/i })).toHaveFocus()
   })
 

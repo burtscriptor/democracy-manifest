@@ -48,7 +48,10 @@ describe('matchElectorate', () => {
     let steps = 0
     for (let longitude = 151.0; longitude < 151.2; longitude += 0.0001) {
       if (matchElectorate(-33.95, longitude, 'exact').kind === 'near-boundary') steps++
-      else if (steps) strips.push(steps), (steps = 0)
+      else if (steps) {
+        strips.push(steps)
+        steps = 0
+      }
     }
     expect(Math.min(...strips)).toBeLessThanOrEqual(10)
   })

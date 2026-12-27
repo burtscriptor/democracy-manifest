@@ -3,7 +3,7 @@ import type { Representatives } from '../shared/types.ts'
 import { AddressStep } from './AddressStep.tsx'
 import { ConcernStep } from './ConcernStep.tsx'
 import { Credits } from './Credits.tsx'
-import type { Concern, Draft } from './message.ts'
+import { resign, type Concern, type Draft } from './message.ts'
 import { RepresentativesStep } from './RepresentativesStep.tsx'
 import { ReviewStep } from './ReviewStep.tsx'
 import { SendStep } from './SendStep.tsx'
@@ -33,10 +33,14 @@ export function App() {
   const everyone = representatives ? [representatives.houseMember, ...representatives.senators].filter((m) => m !== null) : []
   const recipients = everyone.filter((m) => chosen?.includes(m.phid))
 
-  /** Drafts are kept only while they still match what the person wrote. */
+  /** Drafts are kept while they still match what the person wrote. The AI never saw the name or address. */
   function keepConcern(next: Concern, nextStep: Step) {
-    const same = concern && (Object.keys(next) as (keyof Concern)[]).every((key) => next[key] === concern[key])
-    update({ step: nextStep, concern: next, ...(same ? {} : { drafts: {}, sent: [] }) })
+    if (concern && next.text === concern.text && next.ask === concern.ask) {
+      const signed = Object.entries(drafts).map(([phid, draft]) => [phid, resign(draft, concern, next)])
+      update({ step: nextStep, concern: next, drafts: Object.fromEntries(signed) })
+    } else {
+      update({ step: nextStep, concern: next, drafts: {}, sent: [] })
+    }
   }
 
   function restart() {

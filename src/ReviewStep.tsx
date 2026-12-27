@@ -44,7 +44,7 @@ export function ReviewStep({ recipients, concern, drafts, onDraft, onNext, onBac
 
   if (blocked) {
     return (
-      <section>
+      <section key="blocked">
         <StepHeading>We can't draft this one</StepHeading>
         <p>Part of your message could read as a threat or as abuse. Offices take those seriously and may report them.</p>
         <p>Being angry is fine. Try describing what happened and what you want done, and we'll help make it count.</p>

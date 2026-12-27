@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { STATE_NAMES, type DraftResult, type RosterEntry } from '../shared/types.ts'
+import { ServiceError } from './service-error.ts'
 
 export const DEFAULT_MODEL = 'claude-haiku-5-5'
 const TIMEOUT_MS = 45_000
@@ -60,10 +61,10 @@ export function createDrafter(client: Pick<Anthropic, 'messages'>, model: string
     )
 
     if (message.stop_reason === 'refusal') return { outcome: 'blocked' }
-    if (message.stop_reason !== 'end_turn' || !message.parsed_output) throw new Error(`No draft: ${message.stop_reason}`)
+    if (message.stop_reason !== 'end_turn' || !message.parsed_output) throw new ServiceError(`No draft: ${message.stop_reason}`)
     const { outcome, subject, body } = message.parsed_output
     if (outcome === 'blocked') return { outcome }
-    if (!subject.trim() || !body.trim()) throw new Error('No draft: empty')
+    if (!subject.trim() || !body.trim()) throw new ServiceError('No draft: empty')
     return { outcome, subject: subject.trim(), body: body.trim() }
   }
 }

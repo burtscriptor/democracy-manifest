@@ -10,6 +10,7 @@ import type { Drafter } from './drafter.ts'
 import { listDivisions, matchElectorate } from './electorates.ts'
 import { createLimiter } from './limits.ts'
 import { representativesFor, type RosterStore } from './members.ts'
+import { ServiceError } from './service-error.ts'
 
 export interface AppOptions {
   addresses: AddressProvider | null
@@ -62,6 +63,11 @@ export function createApp(options: AppOptions): Server {
   const visitorSearches = createLimiter(limits.searchesPerVisitor, VISITOR_WINDOW_MS)
   const allDrafts = createLimiter(limits.draftsPerDay, DAY_MS)
 
+  /** Both lookups cost money with the hosted service, so they share a limit. */
+  const countLookup = (request: IncomingMessage) => {
+    if (!visitorSearches.take(visitor(request))) throw new HttpError(429, 'Too many searches for now')
+  }
+
   /** Our proxy appends the address it saw, so only the last entry can be trusted. */
   const visitor = (request: IncomingMessage): string => {
     const forwarded = options.behindProxy ? String(request.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim() : ''
@@ -72,11 +78,12 @@ export function createApp(options: AppOptions): Server {
   const routes: Record<string, Handler> = {
     'POST /api/addresses/search': async (request) => {
       const { query } = await readBody(request, searchSchema)
-      if (!visitorSearches.take(visitor(request))) throw new HttpError(429, 'Too many searches for now')
+      countLookup(request)
       return { suggestions: await askAddressService(addresses, (service) => service.search(query)) }
     },
     'POST /api/addresses/locate': async (request) => {
       const { id } = await readBody(request, locateSchema)
+      countLookup(request)
       const located = await askAddressService(addresses, (service) => service.locate(id))
       if (!located) return { label: null, match: { kind: 'unknown' } }
       const { label, latitude, longitude, precision } = located
@@ -104,7 +111,8 @@ export function createApp(options: AppOptions): Server {
   }
 
   return createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost')
+    const url = URL.parse(request.url ?? '/', 'http://localhost')
+    if (!url) return sendJson(response, 400, { error: 'Not a valid address' })
     if (options.webRoot && request.method === 'GET' && !url.pathname.startsWith('/api/')) {
       return serveFile(options.webRoot, url.pathname, response)
     }
@@ -119,9 +127,13 @@ export function createApp(options: AppOptions): Server {
       body = { error: error instanceof HttpError ? error.message : 'Something went wrong' }
       if (status >= 500) logFailure(url.pathname, error)
     }
-    response.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-    response.end(JSON.stringify(body))
+    sendJson(response, status, body)
   })
+}
+
+function sendJson(response: ServerResponse, status: number, body: unknown): void {
+  response.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+  response.end(JSON.stringify(body))
 }
 
 const SAFE_HEADERS = {
@@ -183,11 +195,12 @@ async function readBody<T>(request: IncomingMessage, schema: z.ZodType<T>): Prom
   return parsed.data
 }
 
-/** Schema and API errors can quote the data they were given, so only say what kind they are. */
+/** Other people's errors can quote the data they were given, so only our own messages are repeated. */
 function reason(error: unknown): string {
+  if (error instanceof ServiceError || error instanceof HttpError) return error.message
   if (error instanceof z.ZodError) return 'unexpected response format'
   if (error instanceof APIError) return `${error.name} ${error.status ?? ''}`.trim()
-  return error instanceof Error ? error.message : 'unknown error'
+  return error instanceof Error ? error.name : 'unknown error'
 }
 
 function logFailure(path: string, error: unknown): void {
