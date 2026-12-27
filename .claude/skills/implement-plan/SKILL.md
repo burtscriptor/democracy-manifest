@@ -11,7 +11,8 @@ you also get a list of review findings and failed acceptance criteria.
 ## First run
 
 1. Read the plan in full. If its status is not `READY`, stop and report.
-2. Create a branch from the latest default branch:
+2. Run `git fetch origin dev`, then create a branch from `origin/dev` (not
+   `main`, which is for releases):
    `<issue-id-lowercase>-<short-slug>`, for example `cbr-8-postcode-lookup`.
    If the branch exists, check it out instead of making a new one.
 3. Commit the plan file on its own: `docs: plan for <ISSUE-ID>`.
@@ -33,7 +34,8 @@ you also get a list of review findings and failed acceptance criteria.
    reason in the PR body under **Deviations from plan**.
 5. Run the full test suite, and the linter and type checker if the repo has
    them. Everything must be green before you push.
-6. Push the branch and open a pull request:
+6. Push the branch and open a pull request with `dev` as the base. GitHub
+   preselects `main`, so set the base explicitly:
    - Title: `<ISSUE-ID>: <story title>`
    - Body:
      ```markdown
