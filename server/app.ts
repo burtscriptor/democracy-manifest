@@ -1,9 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { APIError } from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { Contact } from '../shared/types.ts'
 import type { AddressProvider } from './addresses.ts'
 import type { Drafter } from './drafter.ts'
 import { listDivisions, matchElectorate } from './electorates.ts'
+import { createLimiter } from './limits.ts'
 import { representativesFor, type RosterStore } from './members.ts'
 
 export interface AppOptions {
@@ -25,6 +27,9 @@ export interface Limits {
   searchesPerVisitor: number
 }
 
+const DEFAULT_LIMITS: Limits = { draftsPerVisitor: 40, draftsPerDay: 1000, searchesPerVisitor: 300 }
+const VISITOR_WINDOW_MS = 10 * 60_000
+const DAY_MS = 24 * 60 * 60_000
 const MOST_BODY_BYTES = 20_000
 
 /** An answer other than 200 that the web app knows how to explain. */
@@ -39,13 +44,32 @@ class HttpError extends Error {
 const searchSchema = z.object({ query: z.string().trim().min(3).max(200) })
 const locateSchema = z.object({ id: z.string().min(1).max(80) })
 
+const draftSchema = z.object({
+  memberPhid: z.string().min(1).max(20),
+  concern: z.string().trim().min(1).max(5000),
+  ask: z.string().trim().max(1000),
+})
+
 type Handler = (request: IncomingMessage, url: URL) => Promise<unknown>
 
-export function createApp({ addresses, roster, contacts }: AppOptions): Server {
+export function createApp(options: AppOptions): Server {
+  const { addresses, roster, contacts, drafter } = options
+  const limits = { ...DEFAULT_LIMITS, ...options.limits }
+  const visitorDrafts = createLimiter(limits.draftsPerVisitor, VISITOR_WINDOW_MS)
+  const visitorSearches = createLimiter(limits.searchesPerVisitor, VISITOR_WINDOW_MS)
+  const allDrafts = createLimiter(limits.draftsPerDay, DAY_MS)
+
+  /** Our proxy appends the address it saw, so only the last entry can be trusted. */
+  const visitor = (request: IncomingMessage): string => {
+    const forwarded = options.behindProxy ? String(request.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim() : ''
+    return forwarded || (request.socket.remoteAddress ?? 'unknown')
+  }
+
   // Personal details only ever arrive in POST bodies, because URLs end up in access logs.
   const routes: Record<string, Handler> = {
     'POST /api/addresses/search': async (request) => {
       const { query } = await readBody(request, searchSchema)
+      if (!visitorSearches.take(visitor(request))) throw new HttpError(429, 'Too many searches for now')
       return { suggestions: await askAddressService(addresses, (service) => service.search(query)) }
     },
     'POST /api/addresses/locate': async (request) => {
@@ -54,6 +78,19 @@ export function createApp({ addresses, roster, contacts }: AppOptions): Server {
       if (!located) return { label: null, match: { kind: 'unknown' } }
       const { label, latitude, longitude, precision } = located
       return { label, match: matchElectorate(latitude, longitude, precision) }
+    },
+    'POST /api/draft': async (request) => {
+      const { memberPhid, concern, ask } = await readBody(request, draftSchema)
+      const member = roster.current().members.find((m) => m.phid === memberPhid)
+      if (!member) throw new HttpError(404, 'No such member')
+      if (!drafter) throw new HttpError(503, 'Drafting is not set up')
+      if (!visitorDrafts.take(visitor(request)) || !allDrafts.take('everyone')) throw new HttpError(429, 'Too many drafts for now')
+      const { chamber, division, state } = member
+      try {
+        return await drafter({ recipient: { chamber, division, state }, concern, ask })
+      } catch (error) {
+        throw new HttpError(503, `Drafting failed: ${reason(error)}`)
+      }
     },
     'GET /api/divisions': async () => ({ divisions: listDivisions() }),
     'GET /api/representatives': async (_request, url) => {
@@ -91,12 +128,14 @@ async function askAddressService<T>(service: AddressProvider | null, ask: (servi
 }
 
 async function readBody<T>(request: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
+  if (!request.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'Send JSON')
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length
     // Keep reading so the answer can be delivered, but stop keeping it.
     if (size <= MOST_BODY_BYTES) chunks.push(chunk)
+    if (size > 50 * MOST_BODY_BYTES) request.destroy()
   }
   if (size > MOST_BODY_BYTES) throw new HttpError(413, 'Too much text')
   let json: unknown
@@ -110,9 +149,10 @@ async function readBody<T>(request: IncomingMessage, schema: z.ZodType<T>): Prom
   return parsed.data
 }
 
-/** Schema errors can quote the data they were given, so only say what kind they are. */
+/** Schema and API errors can quote the data they were given, so only say what kind they are. */
 function reason(error: unknown): string {
   if (error instanceof z.ZodError) return 'unexpected response format'
+  if (error instanceof APIError) return `${error.name} ${error.status ?? ''}`.trim()
   return error instanceof Error ? error.message : 'unknown error'
 }
 
