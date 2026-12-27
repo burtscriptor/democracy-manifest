@@ -160,3 +160,52 @@ describe('draft API', () => {
     expect((await post('/api/draft', request, { 'content-type': 'text/plain' })).status).toBe(415)
   })
 })
+
+describe('AC6: the rules', () => {
+  const personal = 'SECRET 14 BANKSIA'
+
+  it('tells browsers and proxies to keep nothing, and sets no cookie', async () => {
+    const { get, post } = await start({ addresses: provider() })
+    for (const response of [await post('/api/addresses/search', { query: personal }), await get('/api/divisions'), await get('/api/nope')]) {
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('set-cookie')).toBeNull()
+    }
+  })
+
+  it('never logs what people type, even when things fail', async () => {
+    const logged: unknown[] = []
+    for (const method of ['log', 'info', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation((...args) => void logged.push(...args))
+    const fail = async () => { throw new Error('Address service answered 500') }
+    const { post } = await start({ addresses: { search: fail, locate: fail }, drafter: async () => { throw new Error('No draft: max_tokens') } })
+    await post('/api/addresses/search', { query: personal })
+    await post('/api/draft', { memberPhid: 'R36', concern: personal, ask: personal })
+    await post('/api/draft', `{"concern": "${personal}`)
+    expect(logged).not.toHaveLength(0)
+    expect(JSON.stringify(logged)).not.toContain('SECRET')
+  })
+})
+
+describe('serving the web app', () => {
+  const webRoot = new URL('./test-site/', import.meta.url)
+
+  it('serves the page and its files with the right types', async () => {
+    const { get } = await start({ webRoot })
+    const page = await get('/')
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'self'")
+    expect(page.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(await page.text()).toContain('test site')
+    expect((await get('/assets/app.js')).headers.get('content-type')).toContain('javascript')
+  })
+
+  it('answers 404 for files that are not there or are outside the folder', async () => {
+    const { base, get } = await start({ webRoot })
+    expect((await get('/missing.js')).status).toBe(404)
+    for (const path of ['/..%2fapp.ts', '/%2e%2e/app.ts', '/assets/..%2f..%2fapp.ts', '/%00', '/%']) {
+      const { request } = await import('node:http')
+      const status = await new Promise((resolve, reject) => request(base + path, (r) => { r.resume(); resolve(r.statusCode) }).on('error', reject).end())
+      expect(status, path).toBe(404)
+    }
+  })
+})

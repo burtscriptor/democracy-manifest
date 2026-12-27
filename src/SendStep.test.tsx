@@ -57,6 +57,7 @@ describe('AC5: sending', () => {
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', expect.stringContaining('noreferrer'))
     expect(nair.getByText(/paste/i)).toBeVisible()
+    expect(nair.getByText(/subject.*weekend bus/i)).toBeVisible()
   })
 
   it("does the same with the Parliament page when we hold no contact details", async () => {
