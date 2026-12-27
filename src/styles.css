@@ -24,7 +24,7 @@ input[type='text'], textarea, select {
   border: 1px solid var(--line); border-radius: 0.4rem;
 }
 option { color: CanvasText; background: Canvas; }
-textarea { resize: vertical; }
+textarea { resize: vertical; font-weight: 400; }
 [aria-invalid='true'] { border-color: var(--error); border-width: 2px; }
 button, .button {
   display: inline-block; min-height: 2.75rem; padding: 0.6rem 1.1rem; font: inherit; font-weight: 600; text-decoration: none;
@@ -51,6 +51,7 @@ p.tag { text-align: left; font-weight: 600; }
 .notice p { margin-top: 0; }
 article details { margin: 0.75rem 0; }
 .copy { margin: 0.5rem 0; }
+article > button { display: block; margin-top: 0.75rem; }
 .hint, .progress { color: var(--soft); font-size: 0.9375rem; }
 .hint { margin: 0.35rem 0; }
 .error { color: var(--error); font-weight: 600; margin: 0.35rem 0; }
