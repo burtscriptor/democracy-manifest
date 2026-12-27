@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { listDivisions, matchElectorate } from './electorates.ts'
 
@@ -40,6 +42,25 @@ describe('matchElectorate', () => {
     for (const names of crossings) expect(new Set(names).size).toBeGreaterThanOrEqual(2)
   })
 
+  it('asks only close to the line, not for the whole neighbourhood', () => {
+    // The same walk: where a line runs north to south, the 60 m strip around it takes 7 steps.
+    const strips: number[] = []
+    let steps = 0
+    for (let longitude = 151.0; longitude < 151.2; longitude += 0.0001) {
+      if (matchElectorate(-33.95, longitude, 'exact').kind === 'near-boundary') steps++
+      else if (steps) strips.push(steps), (steps = 0)
+    }
+    expect(Math.min(...strips)).toBeLessThanOrEqual(10)
+  })
+
+  it('matches a point well inside every one of the 150 divisions', () => {
+    const wrong = interiorPoints().filter(({ name, latitude, longitude }) => {
+      const match = matchElectorate(latitude, longitude, 'exact')
+      return match.kind !== 'matched' || match.division.name !== name
+    })
+    expect(wrong).toEqual([])
+  })
+
   it('still matches a point just off the coast', () => {
     // In the water off Bondi Beach.
     expect(matchElectorate(-33.8925, 151.2795, 'exact')).toMatchObject({ kind: 'matched', division: { name: 'Wentworth' } })
@@ -58,3 +79,26 @@ describe('matchElectorate', () => {
     expect(matchElectorate(Number.NaN, 151, 'exact')).toEqual({ kind: 'unknown' })
   })
 })
+
+/** The middle of the widest stretch across each division's largest area, halfway up. */
+function interiorPoints() {
+  const file = gunzipSync(readFileSync(new URL('../data/boundaries.json.gz', import.meta.url))).toString('utf8')
+  const { scale, divisions } = JSON.parse(file) as { scale: number; divisions: { name: string; polygons: number[][][] }[] }
+  return divisions.map(({ name, polygons }) => {
+    const largest = polygons.reduce((a, b) => (b[0]!.length > a[0]!.length ? b : a))
+    const rings = largest.map((ring) => {
+      let [x, y] = [0, 0]
+      return Array.from({ length: ring.length / 2 }, (_, i) => [(x += ring[2 * i]!) / scale, (y += ring[2 * i + 1]!) / scale] as const)
+    })
+    const heights = rings[0]!.map(([, y]) => y).sort((a, b) => a - b)
+    const latitude = (heights[0]! + heights.at(-1)!) / 2 + 1e-7
+    const crossings = rings
+      .flatMap((ring) => ring.map((b, i) => [ring.at(i - 1)!, b] as const))
+      .filter(([a, b]) => a[1] > latitude !== b[1] > latitude)
+      .map(([a, b]) => a[0] + ((b[0] - a[0]) * (latitude - a[1])) / (b[1] - a[1]))
+      .sort((a, b) => a - b)
+    let [west, east] = [0, 0]
+    for (let i = 0; i < crossings.length; i += 2) if (crossings[i + 1]! - crossings[i]! > east - west) [west, east] = [crossings[i]!, crossings[i + 1]!]
+    return { name, latitude, longitude: (west + east) / 2 }
+  })
+}

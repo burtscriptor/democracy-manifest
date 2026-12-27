@@ -1,8 +1,11 @@
+import { request as rawRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import Anthropic from '@anthropic-ai/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LocatedAddress } from '../shared/types.ts'
-import type { AddressProvider } from './addresses.ts'
+import { addressProviderFromEnv, type AddressProvider } from './addresses.ts'
 import { createApp, type AppOptions } from './app.ts'
+import { createDrafter } from './drafter.ts'
 import { loadBundledRoster } from './members.ts'
 
 const roster = loadBundledRoster()
@@ -155,6 +158,12 @@ describe('draft API', () => {
     expect((await post('/api/addresses/search', { query: '14 banks' })).status).toBe(429)
   })
 
+  it('counts looking up a chosen address towards the same limit', async () => {
+    const { post } = await start({ addresses: provider(), limits: { searchesPerVisitor: 1 } })
+    expect((await post('/api/addresses/locate', { id: 'A1' })).status).toBe(200)
+    expect((await post('/api/addresses/locate', { id: 'A1' })).status).toBe(429)
+  })
+
   it('only takes JSON, so other sites cannot use it from a visitor\'s browser', async () => {
     const { post } = await start({ drafter })
     expect((await post('/api/draft', request, { 'content-type': 'text/plain' })).status).toBe(415)
@@ -183,6 +192,23 @@ describe('AC6: the rules', () => {
     expect(logged).not.toHaveLength(0)
     expect(JSON.stringify(logged)).not.toContain('SECRET')
   })
+
+  it('neither logs nor sends back what a service answered when the answer is not JSON', async () => {
+    const logged: unknown[] = []
+    vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(...args))
+    const garbled = async () => new Response(personal, { headers: { 'content-type': 'application/json' } })
+    const reply = { id: 'm', type: 'message', role: 'assistant', model: 'm', content: [{ type: 'text', text: personal }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }
+    const client = new Anthropic({ apiKey: 'test', baseURL: 'http://claude.test', maxRetries: 0, fetch: async () => Response.json(reply) })
+    const { post } = await start({ addresses: addressProviderFromEnv({ ADDRESSR_URL: 'http://addressr.test' }, garbled), drafter: createDrafter(client) })
+    const answers = [
+      await post('/api/addresses/search', { query: '14 banks' }),
+      await post('/api/addresses/locate', { id: 'A1' }),
+      await post('/api/draft', { memberPhid: 'R36', concern: 'The bus is gone', ask: '' }),
+    ]
+    expect(answers.map((a) => a.status)).toEqual([503, 503, 503])
+    expect(logged).toHaveLength(3)
+    expect(JSON.stringify([logged, await Promise.all(answers.map((a) => a.text()))])).not.toContain('SECRET')
+  })
 })
 
 describe('serving the web app', () => {
@@ -207,5 +233,16 @@ describe('serving the web app', () => {
       const status = await new Promise((resolve, reject) => request(base + path, (r) => { r.resume(); resolve(r.statusCode) }).on('error', reject).end())
       expect(status, path).toBe(404)
     }
+  })
+})
+
+describe('malformed requests', () => {
+  it.each(['//', '//?', 'http://'])('answers 400 to the path %s and keeps running', async (path) => {
+    const { base, get } = await start({ webRoot: new URL('./test-site/', import.meta.url) })
+    const { hostname, port } = new URL(base)
+    const status = await new Promise((resolve, reject) =>
+      rawRequest({ hostname, port, path }, (r) => { r.resume(); resolve(r.statusCode) }).on('error', reject).setTimeout(1000, () => reject(new Error('no answer'))).end())
+    expect(status).toBe(400)
+    expect((await get('/')).status).toBe(200)
   })
 })

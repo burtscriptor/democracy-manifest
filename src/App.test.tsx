@@ -66,6 +66,21 @@ describe('AC8: the whole flow', () => {
     expect(drafts()).toBe(2)
   })
 
+  it('keeps edited drafts when only the name or address changes, and signs them with the new one', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await toSend(user)
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    await user.type(screen.getByLabelText(/^subject/i), ' edited')
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    await user.type(screen.getByLabelText(/your name/i), '-Lee')
+    await user.click(screen.getByRole('checkbox', { name: /include my address/i }))
+    await user.click(screen.getByRole('button', { name: /draft my message/i }))
+    expect(await screen.findByLabelText(/^subject/i)).toHaveValue('Weekend bus 1 edited')
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/message to/i).value).toMatch(/Yours sincerely,\nMorgan Taylor-Lee$/)
+    expect(calls.filter((c) => c.path === '/api/draft')).toHaveLength(1)
+  })
+
   it('offers the address again after it was left out', async () => {
     const user = userEvent.setup()
     render(<App />)

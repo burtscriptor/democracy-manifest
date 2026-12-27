@@ -113,3 +113,18 @@ describe('AC2: settling the electorate', () => {
     expect(calls.at(-1)!.path).toBe('/api/representatives?division=Nicholls')
   })
 })
+
+describe('moving between views', () => {
+  it('puts focus on the new heading each time, so screen reader users know it changed', async () => {
+    const { user, field } = setup({ '/api/addresses/locate': located({ kind: 'near-boundary', divisions: [bendigo, nicholls] }) })
+    const heading = (name: RegExp) => screen.findByRole('heading', { name })
+    await user.click(screen.getByRole('button', { name: /from a list instead/i }))
+    expect(await heading(/pick your electorate/i)).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: /search by address/i }))
+    expect(await heading(/where do you live/i)).toHaveFocus()
+    expect(field).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText(/street address/i), '14 banks')
+    await user.click(await screen.findByRole('button', { name: /14 Banksia St/ }))
+    expect(await heading(/which electorate/i)).toHaveFocus()
+  })
+})
