@@ -28,6 +28,8 @@ export function composeDraft(
   return { subject, text: `${greeting}\n\n${body}\n\n${signOff}` }
 }
 
-export function mailtoLink(_email: string, _draft: Draft): string {
-  return ''
+/** Spaces must be %20 and line breaks CRLF: many mail apps show a literal + or lose bare line feeds. */
+export function mailtoLink(email: string, { subject, text }: Draft): string {
+  const address = encodeURIComponent(email).replace('%40', '@')
+  return `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\r?\n/g, '\r\n'))}`
 }
