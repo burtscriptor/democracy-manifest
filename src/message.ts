@@ -27,3 +27,7 @@ export function composeDraft(
   const signOff = ['Yours sincerely,', concern.name, concern.address].filter(Boolean).join('\n')
   return { subject, text: `${greeting}\n\n${body}\n\n${signOff}` }
 }
+
+export function mailtoLink(_email: string, _draft: Draft): string {
+  return ''
+}
