@@ -91,6 +91,7 @@ function PageRoute({ member, draft }: { member: Member; draft: Draft }) {
       {copied && (
         <>
           <p>Next, open {isForm ? 'the form' : 'their page'}, paste your message, add your details and send it.</p>
+          <p>Subject, if they ask for one: {draft.subject}</p>
           <a className="button primary" href={isForm ? route.formUrl : route.profileUrl} target="_blank" rel="noopener noreferrer">
             {isForm ? 'Open contact form' : 'Open their Parliament page'}
           </a>

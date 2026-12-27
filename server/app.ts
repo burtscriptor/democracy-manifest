@@ -1,4 +1,7 @@
-import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { extname, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { APIError } from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { Contact } from '../shared/types.ts'
@@ -102,6 +105,9 @@ export function createApp(options: AppOptions): Server {
 
   return createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost')
+    if (options.webRoot && request.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      return serveFile(options.webRoot, url.pathname, response)
+    }
     let status = 200
     let body: unknown
     try {
@@ -113,9 +119,37 @@ export function createApp(options: AppOptions): Server {
       body = { error: error instanceof HttpError ? error.message : 'Something went wrong' }
       if (status >= 500) logFailure(url.pathname, error)
     }
-    response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
+    response.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
     response.end(JSON.stringify(body))
   })
+}
+
+const SAFE_HEADERS = {
+  'content-security-policy': "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+}
+
+async function serveFile(webRoot: URL, path: string, response: ServerResponse): Promise<void> {
+  try {
+    const root = fileURLToPath(webRoot)
+    const file = resolve(root, `.${decodeURIComponent(path === '/' ? '/index.html' : path)}`)
+    const type = CONTENT_TYPES[extname(file)]
+    if (!type || relative(root, file).startsWith('..')) throw new Error('Not a file we serve')
+    const contents = await readFile(file)
+    // Built files other than the page have a hash in their name, so they never change.
+    const caching = type.startsWith('text/html') ? 'no-cache' : 'public, max-age=31536000, immutable'
+    response.writeHead(200, { ...SAFE_HEADERS, 'content-type': type, 'cache-control': caching }).end(contents)
+  } catch {
+    response.writeHead(404, { ...SAFE_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end('Not found')
+  }
 }
 
 async function askAddressService<T>(service: AddressProvider | null, ask: (service: AddressProvider) => Promise<T>): Promise<T> {

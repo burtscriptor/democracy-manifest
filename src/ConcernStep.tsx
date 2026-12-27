@@ -4,6 +4,8 @@ import { StepHeading } from './StepHeading.tsx'
 
 export interface ConcernStepProps {
   initial: Concern
+  /** The address found in step 1, to offer again after the person has left it out. */
+  knownAddress?: string
   onNext: (concern: Concern) => void
   onBack: (concern: Concern) => void
 }
@@ -11,11 +13,11 @@ export interface ConcernStepProps {
 /** Fewer than this and the AI has nothing personal to work with. */
 const FEWEST_WORDS = 20
 
-export function ConcernStep({ initial, onNext, onBack }: ConcernStepProps) {
+export function ConcernStep({ initial, knownAddress = '', onNext, onBack }: ConcernStepProps) {
   const [text, setText] = useState(initial.text)
   const [ask, setAsk] = useState(initial.ask)
   const [name, setName] = useState(initial.name)
-  const [address, setAddress] = useState(initial.address)
+  const [address, setAddress] = useState(initial.address || knownAddress)
   const [includeAddress, setIncludeAddress] = useState(initial.address !== '')
   const [checked, setChecked] = useState(false)
 
