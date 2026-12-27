@@ -25,7 +25,7 @@ describe('matchElectorate', () => {
   })
 
   it('offers both divisions when the point is within 30 m of the line between them', () => {
-    // King Georges Road, Beverly Hills NSW, runs along the edge of Banks and Watson or Barton.
+    // Walk east across southern Sydney in 9 m steps, through several divisions.
     const crossings: string[][] = []
     let previous = matchElectorate(-33.95, 151.0, 'exact')
     for (let longitude = 151.0; longitude < 151.2; longitude += 0.0001) {
@@ -40,8 +40,8 @@ describe('matchElectorate', () => {
     for (const names of crossings) expect(new Set(names).size).toBeGreaterThanOrEqual(2)
   })
 
-  it('still matches a point just off the coast, such as a jetty', () => {
-    // End of Busselton Jetty is 1.8 km out: too far. 100 m off Bondi Beach is not.
+  it('still matches a point just off the coast', () => {
+    // In the water off Bondi Beach.
     expect(matchElectorate(-33.8925, 151.2795, 'exact')).toMatchObject({ kind: 'matched', division: { name: 'Wentworth' } })
   })
 
