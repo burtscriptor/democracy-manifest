@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 async function start(options: Partial<AppOptions> = {}) {
-  const server = createApp({ addresses: null, roster: { current: () => roster }, contacts: [], ...options })
+  const server = createApp({ addresses: null, roster: { current: () => roster }, contacts: [], drafter: null, ...options })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   closers.push(() => server.close())
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -94,5 +94,69 @@ describe('members API', () => {
     const { get } = await start()
     expect((await get('/api/representatives?division=Atlantis')).status).toBe(404)
     expect((await get('/api/nope')).status).toBe(404)
+  })
+})
+
+describe('draft API', () => {
+  const concern = 'My mum has waited nine months for a home care package and I have cut my hours.'
+  const request = { memberPhid: 'R36', concern, ask: '' }
+  const drafter = async () => ({ outcome: 'draft' as const, subject: 'Home care', body: 'My mum has waited.' })
+
+  it('drafts for a current member, telling the drafter only who they are', async () => {
+    const seen = vi.fn(drafter)
+    const { post } = await start({ drafter: seen })
+    const response = await post('/api/draft', request)
+    expect(await response.json()).toEqual({ outcome: 'draft', subject: 'Home care', body: 'My mum has waited.' })
+    expect(seen).toHaveBeenCalledWith({ recipient: { chamber: 'house', division: 'Grayndler', state: 'NSW' }, concern, ask: '' })
+  })
+
+  it('passes on a block', async () => {
+    const { post } = await start({ drafter: async () => ({ outcome: 'blocked' }) })
+    expect(await (await post('/api/draft', request)).json()).toEqual({ outcome: 'blocked' })
+  })
+
+  it('says drafting is unavailable when it is not set up or fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await (await start()).post('/api/draft', request)).status).toBe(503)
+    const broken = await start({ drafter: async () => { throw new Error('overloaded') } })
+    expect((await broken.post('/api/draft', request)).status).toBe(503)
+  })
+
+  it.each([
+    ['a member who does not exist', { ...request, memberPhid: 'NOPE' }, 404],
+    ['no concern', { ...request, concern: '  ' }, 400],
+    ['a very long concern', { ...request, concern: 'x'.repeat(6000) }, 400],
+  ])('refuses %s', async (_what, body, status) => {
+    const { post } = await start({ drafter })
+    expect((await post('/api/draft', body)).status).toBe(status)
+  })
+
+  it('limits each visitor, then everyone for the day', async () => {
+    const own = await start({ drafter, limits: { draftsPerVisitor: 1 }, behindProxy: true })
+    const from = (ip: string) => own.post('/api/draft', request, { 'x-forwarded-for': `6.6.6.6, ${ip}` })
+    expect((await from('1.1.1.1')).status).toBe(200)
+    expect((await from('1.1.1.1')).status).toBe(429)
+    expect((await from('2.2.2.2')).status).toBe(200)
+
+    const all = await start({ drafter, limits: { draftsPerDay: 1 } })
+    expect((await all.post('/api/draft', request)).status).toBe(200)
+    expect((await all.post('/api/draft', request)).status).toBe(429)
+  })
+
+  it('ignores a claimed address when not behind our proxy', async () => {
+    const { post } = await start({ drafter, limits: { draftsPerVisitor: 1 } })
+    await post('/api/draft', request, { 'x-forwarded-for': '1.1.1.1' })
+    expect((await post('/api/draft', request, { 'x-forwarded-for': '2.2.2.2' })).status).toBe(429)
+  })
+
+  it('limits address searches too, since the hosted service charges for them', async () => {
+    const { post } = await start({ addresses: provider(), limits: { searchesPerVisitor: 1 } })
+    expect((await post('/api/addresses/search', { query: '14 banks' })).status).toBe(200)
+    expect((await post('/api/addresses/search', { query: '14 banks' })).status).toBe(429)
+  })
+
+  it('only takes JSON, so other sites cannot use it from a visitor\'s browser', async () => {
+    const { post } = await start({ drafter })
+    expect((await post('/api/draft', request, { 'content-type': 'text/plain' })).status).toBe(415)
   })
 })

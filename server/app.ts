@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { z } from 'zod'
 import type { Contact } from '../shared/types.ts'
 import type { AddressProvider } from './addresses.ts'
+import type { Drafter } from './drafter.ts'
 import { listDivisions, matchElectorate } from './electorates.ts'
 import { representativesFor, type RosterStore } from './members.ts'
 
@@ -9,8 +10,19 @@ export interface AppOptions {
   addresses: AddressProvider | null
   roster: Pick<RosterStore, 'current'>
   contacts: Contact[]
+  /** null until an AI key is set up. */
+  drafter: Drafter | null
+  limits?: Partial<Limits>
+  /** Use the visitor address our own proxy reports, not the proxy's. */
+  behindProxy?: boolean
   /** Folder with the built web app. Leave out to serve only the API. */
   webRoot?: URL
+}
+
+export interface Limits {
+  draftsPerVisitor: number
+  draftsPerDay: number
+  searchesPerVisitor: number
 }
 
 const MOST_BODY_BYTES = 20_000
