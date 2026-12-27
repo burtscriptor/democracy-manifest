@@ -36,7 +36,8 @@ orchestrator will take the questions to the user.
 
 ## 3. Read the code
 
-Look at the repo before deciding the approach: the layout, the frameworks in
+Read the code as it is on the latest `origin/dev`, which is what the story
+will be built on. Look at the repo before deciding the approach: the layout, the frameworks in
 use, existing patterns for similar features, and how tests are written and
 run (`package.json` scripts, `Makefile`, `pyproject.toml`, CI workflows,
 `CLAUDE.md`). Prefer the patterns already in the codebase over new ones.
