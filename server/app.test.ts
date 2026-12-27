@@ -193,6 +193,20 @@ describe('AC6: the rules', () => {
     expect(JSON.stringify(logged)).not.toContain('SECRET')
   })
 
+  it('logs the error code of a failed connection, which says what went wrong without personal text', async () => {
+    const logged: unknown[] = []
+    vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(...args))
+    const refused = async () => { throw new TypeError(personal, { cause: Object.assign(new Error(personal), { code: 'ECONNREFUSED' }) }) }
+    const odd = async () => { throw Object.assign(new Error(personal), { code: personal }) }
+    const { post } = await start({ addresses: { search: refused, locate: odd } })
+    await post('/api/addresses/search', { query: '14 banks' })
+    await post('/api/addresses/locate', { id: 'A1' })
+    expect(logged).toEqual([
+      '/api/addresses/search: Address lookup failed: TypeError ECONNREFUSED',
+      '/api/addresses/locate: Address lookup failed: Error',
+    ])
+  })
+
   it('neither logs nor sends back what a service answered when the answer is not JSON', async () => {
     const logged: unknown[] = []
     vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(...args))

@@ -127,4 +127,34 @@ describe('moving between views', () => {
     await user.click(await screen.findByRole('button', { name: /14 Banksia St/ }))
     expect(await heading(/which electorate/i)).toHaveFocus()
   })
+
+  it('leaves an error behind when the view changes', async () => {
+    const { user, field } = setup({ '/api/addresses/locate': 503 })
+    await user.type(field, '14 banks')
+    await user.click(await screen.findByRole('button', { name: /14 Banksia St/ }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: /from a list instead/i }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('ignores an answer that arrives after the person has moved on', async () => {
+    let answer: (reply: unknown) => void
+    const { onFound, user, field } = setup({ '/api/addresses/locate': () => new Promise((resolve) => (answer = resolve)) })
+    await user.type(field, '14 banks')
+    await user.click(await screen.findByRole('button', { name: /14 Banksia St/ }))
+    await user.click(screen.getByRole('button', { name: /from a list instead/i }))
+    await screen.findByLabelText(/state or territory/i)
+    expect(screen.queryByText(/finding your representatives/i)).toBeNull()
+    answer!(located({ kind: 'matched', division: bendigo }))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(onFound).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: /pick your electorate/i })).toBeVisible()
+  })
+
+  it('keeps focus on the page when trying again', async () => {
+    const { user, field } = setup({ '/api/addresses/search': 503 })
+    await user.type(field, '14 banks')
+    await user.click(await screen.findByRole('button', { name: /try again/i }))
+    expect(document.body).not.toHaveFocus()
+  })
 })

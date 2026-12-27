@@ -76,6 +76,12 @@ describe('AC4: reviewing the drafts', () => {
     expect(await screen.findByRole('heading', { name: /can.t draft this one/i })).toHaveFocus()
   })
 
+  it.each([[/try again/i], [/use my own words/i]])('moves focus to the person\'s name when %s goes away', async (name) => {
+    const { user } = setup(503)
+    await user.click((await screen.findAllByRole('button', { name }))[0]!)
+    expect(screen.getByRole('heading', { name: /^Alex Rivera MP$/ })).toHaveFocus()
+  })
+
   it.each([['offline'], [503], [429]])('offers a retry or the person\'s own words when drafting fails (%s)', async (failure) => {
     let failing = true
     const { user, next } = setup(() => (failing ? failure : written))

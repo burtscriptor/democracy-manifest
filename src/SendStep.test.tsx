@@ -80,6 +80,7 @@ describe('AC5: sending', () => {
     expect(screen.getByText(/0 of 2 sent/i)).toBeVisible()
     await user.click(row(/Alex Rivera/).getByRole('button', { name: /i've sent it/i }))
     expect(screen.getByText(/1 of 2 sent/i)).toBeVisible()
+    expect(screen.getByRole('heading', { name: /^Alex Rivera MP$/ })).toHaveFocus()
     await user.click(row(/Priya Nair/).getByRole('button', { name: /i've sent it/i }))
     expect(screen.getByText(/all 2 sent/i)).toBeVisible()
     await user.click(screen.getByRole('button', { name: /start again/i }))

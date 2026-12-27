@@ -81,6 +81,40 @@ describe('AC8: the whole flow', () => {
     expect(calls.filter((c) => c.path === '/api/draft')).toHaveLength(1)
   })
 
+  it.each([
+    ['a PS after it', '\nPS thanks', /Yours sincerely,\nMorgan Taylor\nPS thanks$/],
+    ['a blank line after it', '\n', /Yours sincerely,\nMorgan Taylor\n$/],
+  ])('takes a withdrawn address out of a message with %s', async (_what, added, expected) => {
+    const user = userEvent.setup()
+    render(<App />)
+    await toSend(user)
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    await user.type(screen.getByLabelText(/message to/i), added)
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    await user.click(screen.getByRole('checkbox', { name: /include my address/i }))
+    await user.click(screen.getByRole('button', { name: /draft my message/i }))
+    expect((await screen.findByLabelText<HTMLTextAreaElement>(/message to/i)).value).toMatch(expected)
+    expect(screen.queryByText(/check the sign-off/i)).toBeNull()
+  })
+
+  it('keeps a sign-off the person rewrote, but warns that it may be out of date', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await toSend(user)
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    const rewritten = `Dear Alex,\n\nThe bus is gone.\n\nCheers,\nMorgan\n${ADDRESS}`
+    await user.clear(screen.getByLabelText(/message to/i))
+    await user.type(screen.getByLabelText(/message to/i), rewritten)
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    await user.click(screen.getByRole('button', { name: /draft my message/i }))
+    expect(screen.queryByText(/check the sign-off/i)).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
+    await user.click(screen.getByRole('checkbox', { name: /include my address/i }))
+    await user.click(screen.getByRole('button', { name: /draft my message/i }))
+    expect(await screen.findByLabelText(/message to/i)).toHaveValue(rewritten)
+    expect(screen.getByText(/check the sign-off/i)).toBeVisible()
+  })
+
   it('offers the address again after it was left out', async () => {
     const user = userEvent.setup()
     render(<App />)
